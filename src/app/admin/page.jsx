@@ -14,7 +14,14 @@ import {
   BookOpen,
   GraduationCap,
   Bell,
-  ChevronRight
+  ChevronRight,
+  Award,
+  Upload,
+  Image as ImageIcon,
+  AlertCircle,
+  Sparkles,
+  Check,
+  Copy
 } from 'lucide-react'
 import { supabase } from '@/lib/supabase'
 import { useAuth } from '@/lib/auth'
@@ -35,6 +42,21 @@ export default function AdminPanel() {
   const [expandedGroups, setExpandedGroups] = useState(new Set())
   const [loading, setLoading] = useState(true)
   const [rpcError, setRpcError] = useState(null)
+
+  // Featured Faculty (Homepage Showcase) states
+  const [faculty, setFaculty] = useState([])
+  const [newFacultyName, setNewFacultyName] = useState('')
+  const [newFacultySubject, setNewFacultySubject] = useState('')
+  const [newFacultyQual, setNewFacultyQual] = useState('')
+  const [newFacultyExp, setNewFacultyExp] = useState('')
+  const [newFacultyBio, setNewFacultyBio] = useState('')
+  const [newFacultyPhoto, setNewFacultyPhoto] = useState('')
+  const [facultyPhotoSizeKB, setFacultyPhotoSizeKB] = useState(0)
+  const [facultyPhotoError, setFacultyPhotoError] = useState('')
+  const [isCompressingPhoto, setIsCompressingPhoto] = useState(false)
+  const [savingFaculty, setSavingFaculty] = useState(false)
+  const [facultyTableMissing, setFacultyTableMissing] = useState(false)
+  const [copiedSql, setCopiedSql] = useState(false)
 
   // New subject states
   const [newSubjectName, setNewSubjectName] = useState('')
@@ -136,6 +158,27 @@ export default function AdminPanel() {
       // Also fetch users for teacher names
       const { data: usersData } = await supabase.rpc('get_all_users')
       if (usersData) setUsers(usersData)
+    } else if (activeTab === 'faculty') {
+      try {
+        const { data, error } = await supabase
+          .from('featured_teachers')
+          .select('*')
+          .order('display_order', { ascending: true })
+          .order('created_at', { ascending: false })
+
+        if (error) {
+          if (error.code === 'PGRST204' || error.message?.includes('does not exist') || error.code === '42P01') {
+            setFacultyTableMissing(true)
+          } else {
+            console.error('Error fetching faculty:', error)
+          }
+        } else if (data) {
+          setFaculty(data)
+          setFacultyTableMissing(false)
+        }
+      } catch (err) {
+        console.error('Error in fetch faculty:', err)
+      }
     }
     setLoading(false)
   }
@@ -374,8 +417,171 @@ export default function AdminPanel() {
     setSendingAnn(false)
   }
 
+  useEffect(() => {
+    // Quick load faculty count for the tab badge
+    supabase
+      .from('featured_teachers')
+      .select('id')
+      .then(({ data, error }) => {
+        if (!error && data) setFaculty(data)
+      })
+      .catch(() => {})
+  }, [])
+
+  const handlePhotoUpload = (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+
+    setFacultyPhotoError('')
+    setIsCompressingPhoto(true)
+
+    if (!file.type.startsWith('image/')) {
+      setFacultyPhotoError('Please select a valid image file (PNG, JPG, WEBP).')
+      setIsCompressingPhoto(false)
+      return
+    }
+
+    const reader = new FileReader()
+    reader.onload = (readerEvent) => {
+      const img = new Image()
+      img.onload = () => {
+        // Auto-optimize to crisp portrait dimensions (max 600x600)
+        const canvas = document.createElement('canvas')
+        let width = img.width
+        let height = img.height
+        const MAX_DIM = 600
+
+        if (width > height) {
+          if (width > MAX_DIM) {
+            height = Math.round((height * MAX_DIM) / width)
+            width = MAX_DIM
+          }
+        } else {
+          if (height > MAX_DIM) {
+            width = Math.round((width * MAX_DIM) / height)
+            height = MAX_DIM
+          }
+        }
+
+        canvas.width = width
+        canvas.height = height
+        const ctx = canvas.getContext('2d')
+        ctx.drawImage(img, 0, 0, width, height)
+
+        // Iterative compression ensuring strictly <= 100KB
+        let quality = 0.85
+        let dataUrl = canvas.toDataURL('image/jpeg', quality)
+        let sizeInKB = Math.round((dataUrl.length * 3 / 4) / 1024)
+
+        while (sizeInKB > 95 && quality > 0.2) {
+          quality -= 0.1
+          dataUrl = canvas.toDataURL('image/jpeg', quality)
+          sizeInKB = Math.round((dataUrl.length * 3 / 4) / 1024)
+        }
+
+        setFacultyPhotoSizeKB(sizeInKB)
+
+        if (sizeInKB > 100) {
+          setFacultyPhotoError(`Image size is ${sizeInKB} KB. It must not exceed 100 KB!`)
+          setNewFacultyPhoto('')
+        } else {
+          setFacultyPhotoError('')
+          setNewFacultyPhoto(dataUrl)
+        }
+        setIsCompressingPhoto(false)
+      }
+      img.onerror = () => {
+        setFacultyPhotoError('Unable to process the selected image file.')
+        setIsCompressingPhoto(false)
+      }
+      img.src = readerEvent.target.result
+    }
+    reader.onerror = () => {
+      setFacultyPhotoError('Error reading file.')
+      setIsCompressingPhoto(false)
+    }
+    reader.readAsDataURL(file)
+  }
+
+  const handleAddFaculty = async (e) => {
+    e.preventDefault()
+    if (!newFacultyName.trim() || !newFacultySubject.trim()) {
+      alert('Please fill in Teacher Name and Subject.')
+      return
+    }
+    if (!newFacultyPhoto) {
+      alert('Please upload a Teacher Photo (maximum 100KB).')
+      return
+    }
+    if (facultyPhotoSizeKB > 100) {
+      alert('Image size exceeds 100KB limit. Please choose a smaller photo.')
+      return
+    }
+
+    setSavingFaculty(true)
+    try {
+      const { data, error } = await supabase
+        .from('featured_teachers')
+        .insert([{
+          name: newFacultyName.trim(),
+          subject: newFacultySubject.trim(),
+          qualification: newFacultyQual.trim(),
+          experience: newFacultyExp.trim(),
+          bio: newFacultyBio.trim(),
+          photo_url: newFacultyPhoto,
+          display_order: faculty.length + 1,
+          is_active: true
+        }])
+        .select()
+
+      if (error) {
+        if (error.code === 'PGRST204' || error.message?.includes('does not exist') || error.code === '42P01') {
+          setFacultyTableMissing(true)
+          alert('Table "featured_teachers" does not exist yet. Please run the SQL script in your Supabase SQL Editor.')
+        } else {
+          alert('Failed to save teacher: ' + error.message)
+        }
+      } else if (data && data.length > 0) {
+        setFaculty([data[0], ...faculty])
+        setNewFacultyName('')
+        setNewFacultySubject('')
+        setNewFacultyQual('')
+        setNewFacultyExp('')
+        setNewFacultyBio('')
+        setNewFacultyPhoto('')
+        setFacultyPhotoSizeKB(0)
+        setFacultyPhotoError('')
+        alert('🎉 Teacher card added successfully! It is now live on your homepage.')
+      }
+    } catch (err) {
+      alert('An unexpected error occurred: ' + err.message)
+    } finally {
+      setSavingFaculty(false)
+    }
+  }
+
+  const handleDeleteFaculty = async (id) => {
+    if (!confirm('Are you sure you want to remove this teacher from the homepage?')) return
+    try {
+      const { error } = await supabase
+        .from('featured_teachers')
+        .delete()
+        .eq('id', id)
+
+      if (error) {
+        alert('Failed to delete teacher: ' + error.message)
+      } else {
+        setFaculty(faculty.filter(f => f.id !== id))
+        alert('Teacher removed successfully from homepage!')
+      }
+    } catch (err) {
+      alert('Error deleting teacher: ' + err.message)
+    }
+  }
+
   const tabs = [
     { id: 'demos', label: 'Demo Requests', icon: Eye, count: demos.filter(d => d.status === 'pending').length },
+    { id: 'faculty', label: 'Faculty Showcase', icon: Award, count: faculty.length },
     { id: 'teacher_apps', label: 'Teacher Apps', icon: GraduationCap, count: teacherApps.length },
     { id: 'students', label: 'Students', icon: Users, count: users.filter(u => u.role === 'student').length },
     { id: 'teachers', label: 'Teachers', icon: Users, count: users.filter(u => u.role === 'teacher').length },
@@ -383,7 +589,7 @@ export default function AdminPanel() {
     { id: 'enrollments', label: 'Enrollments', icon: GraduationCap, count: enrollments.filter(e => e.status === 'pending').length },
     { id: 'materials', label: 'Study Materials', icon: FileText, count: materials.filter(m => m.material_type !== 'announcement').length },
     { id: 'announcements', label: 'Announcements', icon: Bell, count: announcements.length },
-    { id: 'add_teacher', label: 'Add Teacher', icon: UserPlus, count: 0 },
+    { id: 'add_teacher', label: 'Add Teacher Login', icon: UserPlus, count: 0 },
     { id: 'contacts', label: 'Contact Forms', icon: MessageSquare, count: contacts.length },
     { id: 'testimonials', label: 'Testimonials', icon: Star, count: testimonials.filter(t => !t.is_approved).length },
   ]
@@ -514,6 +720,349 @@ export default function AdminPanel() {
                   )}
                 </div>
               )}
+
+              {activeTab === 'faculty' && (
+                <div className="space-y-8 animate-fade-in">
+                  {facultyTableMissing && (
+                    <div className="p-6 bg-amber-900/40 border border-amber-500/50 rounded-2xl text-white">
+                      <div className="flex items-start gap-3">
+                        <AlertCircle className="w-6 h-6 text-amber-400 shrink-0 mt-0.5" />
+                        <div className="flex-1">
+                          <h3 className="font-bold text-amber-200 text-lg">Database Setup Required</h3>
+                          <p className="text-sm text-slate-300 mt-1">
+                            The table <code>public.featured_teachers</code> needs to be created in your Supabase project so teacher cards can be saved and displayed on your homepage.
+                          </p>
+                          <div className="mt-4 bg-slate-950 p-4 rounded-xl border border-white/10 relative">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                navigator.clipboard.writeText(`CREATE TABLE IF NOT EXISTS public.featured_teachers (
+  id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+  name text NOT NULL,
+  subject text NOT NULL,
+  qualification text DEFAULT '',
+  experience text DEFAULT '',
+  bio text DEFAULT '',
+  photo_url text NOT NULL,
+  display_order integer DEFAULT 0,
+  is_active boolean DEFAULT true,
+  created_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE public.featured_teachers ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Allow public read featured_teachers" ON public.featured_teachers FOR SELECT USING (true);
+CREATE POLICY "Allow insert featured_teachers" ON public.featured_teachers FOR INSERT WITH CHECK (true);
+CREATE POLICY "Allow update featured_teachers" ON public.featured_teachers FOR UPDATE USING (true);
+CREATE POLICY "Allow delete featured_teachers" ON public.featured_teachers FOR DELETE USING (true);`)
+                                setCopiedSql(true)
+                                setTimeout(() => setCopiedSql(false), 2000)
+                              }}
+                              className="absolute top-3 right-3 bg-white/10 hover:bg-white/20 text-xs px-3 py-1.5 rounded-lg text-white font-medium flex items-center gap-1.5 transition-colors cursor-pointer"
+                            >
+                              {copiedSql ? <Check className="w-3.5 h-3.5 text-green-400" /> : <Copy className="w-3.5 h-3.5" />}
+                              {copiedSql ? 'Copied!' : 'Copy SQL'}
+                            </button>
+                            <pre className="text-xs text-primary-300 overflow-x-auto font-mono max-h-40">
+{`CREATE TABLE IF NOT EXISTS public.featured_teachers (
+  id uuid DEFAULT gen_random_uuid() PRIMARY KEY,
+  name text NOT NULL,
+  subject text NOT NULL,
+  qualification text DEFAULT '',
+  experience text DEFAULT '',
+  bio text DEFAULT '',
+  photo_url text NOT NULL,
+  display_order integer DEFAULT 0,
+  is_active boolean DEFAULT true,
+  created_at timestamp with time zone DEFAULT now()
+);
+ALTER TABLE public.featured_teachers ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Allow public read featured_teachers" ON public.featured_teachers FOR SELECT USING (true);
+CREATE POLICY "Allow insert featured_teachers" ON public.featured_teachers FOR INSERT WITH CHECK (true);
+CREATE POLICY "Allow update featured_teachers" ON public.featured_teachers FOR UPDATE USING (true);
+CREATE POLICY "Allow delete featured_teachers" ON public.featured_teachers FOR DELETE USING (true);`}
+                            </pre>
+                          </div>
+                          <p className="text-xs text-slate-400 mt-2">
+                            Go to Supabase Dashboard &rarr; SQL Editor &rarr; Paste &amp; Run this query.
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Top: Add Teacher Card Form */}
+                  <div className="dash-card p-6 md:p-8">
+                    <div className="flex items-center gap-3 mb-6 pb-4 border-b border-white/10">
+                      <div className="w-10 h-10 rounded-xl bg-primary-600/20 border border-primary-500/30 flex items-center justify-center text-primary-400">
+                        <Award className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h2 className="text-xl font-bold text-white">Add Teacher to Homepage</h2>
+                        <p className="text-xs text-slate-400">
+                          Create star teacher cards displayed directly on the homepage between &ldquo;About Us&rdquo; and &ldquo;New Courses&rdquo;.
+                        </p>
+                      </div>
+                    </div>
+
+                    <form onSubmit={handleAddFaculty} className="space-y-6">
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                        {/* Teacher Name */}
+                        <div>
+                          <label className="block text-sm font-medium text-slate-300 mb-1.5">
+                            Teacher Full Name <span className="text-red-400">*</span>
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            placeholder="e.g. Er. Rohit Verma"
+                            value={newFacultyName}
+                            onChange={(e) => setNewFacultyName(e.target.value)}
+                            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-primary-500 transition-colors"
+                          />
+                        </div>
+
+                        {/* Subject */}
+                        <div>
+                          <label className="block text-sm font-medium text-slate-300 mb-1.5">
+                            Subject / Specialization <span className="text-red-400">*</span>
+                          </label>
+                          <input
+                            type="text"
+                            required
+                            placeholder="e.g. Mathematics & Science (Class 6-8)"
+                            value={newFacultySubject}
+                            onChange={(e) => setNewFacultySubject(e.target.value)}
+                            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-primary-500 transition-colors"
+                          />
+                        </div>
+
+                        {/* Qualification */}
+                        <div>
+                          <label className="block text-sm font-medium text-slate-300 mb-1.5">
+                            Qualification
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="e.g. B.Tech, M.Sc, B.Ed"
+                            value={newFacultyQual}
+                            onChange={(e) => setNewFacultyQual(e.target.value)}
+                            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-primary-500 transition-colors"
+                          />
+                        </div>
+
+                        {/* Experience */}
+                        <div>
+                          <label className="block text-sm font-medium text-slate-300 mb-1.5">
+                            Experience
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="e.g. 7+ Years Experience"
+                            value={newFacultyExp}
+                            onChange={(e) => setNewFacultyExp(e.target.value)}
+                            className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-primary-500 transition-colors"
+                          />
+                        </div>
+                      </div>
+
+                      {/* Bio */}
+                      <div>
+                        <label className="block text-sm font-medium text-slate-300 mb-1.5">
+                          Short Bio / Highlights
+                        </label>
+                        <textarea
+                          rows={3}
+                          placeholder="Brief message about their teaching style, past results, or student connection..."
+                          value={newFacultyBio}
+                          onChange={(e) => setNewFacultyBio(e.target.value)}
+                          className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-2.5 text-white placeholder-slate-500 focus:outline-none focus:border-primary-500 transition-colors resize-none"
+                        />
+                      </div>
+
+                      {/* Teacher Photo with <100KB constraint */}
+                      <div className="p-5 rounded-2xl bg-white/5 border border-white/10">
+                        <div className="flex items-center justify-between mb-3">
+                          <label className="block text-sm font-semibold text-white">
+                            Teacher Photo <span className="text-red-400">*</span>
+                          </label>
+                          <span className="text-xs font-semibold px-2.5 py-0.5 rounded-full bg-primary-500/10 text-primary-400 border border-primary-500/20">
+                            Strict Rule: Max 100 KB
+                          </span>
+                        </div>
+
+                        <div className="flex flex-col sm:flex-row items-center gap-6">
+                          {/* Image preview box */}
+                          <div className="relative w-28 h-28 rounded-2xl overflow-hidden bg-slate-800 border-2 border-dashed border-white/20 shrink-0 flex items-center justify-center">
+                            {newFacultyPhoto ? (
+                              <img
+                                src={newFacultyPhoto}
+                                alt="Preview"
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <div className="text-center p-2 text-slate-500">
+                                <ImageIcon className="w-8 h-8 mx-auto mb-1 opacity-50" />
+                                <span className="text-[10px] block">No Photo</span>
+                              </div>
+                            )}
+                            {isCompressingPhoto && (
+                              <div className="absolute inset-0 bg-black/70 flex items-center justify-center">
+                                <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-primary-400"></div>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Upload controls */}
+                          <div className="flex-1 space-y-3 w-full">
+                            <input
+                              type="file"
+                              accept="image/*"
+                              id="faculty-photo-input"
+                              onChange={handlePhotoUpload}
+                              className="hidden"
+                            />
+                            <label
+                              htmlFor="faculty-photo-input"
+                              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-primary-600 hover:bg-primary-700 text-white text-sm font-semibold cursor-pointer transition-colors shadow-md"
+                            >
+                              <Upload className="w-4 h-4" />
+                              Choose Photo from Device
+                            </label>
+
+                            <p className="text-xs text-slate-400">
+                              Accepts JPG, PNG, WEBP. Photos are automatically compressed to ensure fast homepage loading and strictly comply with the &le; 100 KB limit.
+                            </p>
+
+                            {/* Size Feedback */}
+                            {facultyPhotoSizeKB > 0 && (
+                              <div className={`flex items-center gap-2 text-xs font-medium px-3 py-1.5 rounded-lg border w-fit ${
+                                facultyPhotoSizeKB <= 100
+                                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-400'
+                                  : 'bg-red-500/10 border-red-500/30 text-red-400'
+                              }`}>
+                                {facultyPhotoSizeKB <= 100 ? (
+                                  <>
+                                    <Check className="w-4 h-4 text-emerald-400" />
+                                    <span>Size: {facultyPhotoSizeKB} KB / 100 KB max &mdash; Optimal &amp; Valid!</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <AlertCircle className="w-4 h-4 text-red-400" />
+                                    <span>Size: {facultyPhotoSizeKB} KB &mdash; Exceeds 100 KB limit!</span>
+                                  </>
+                                )}
+                              </div>
+                            )}
+
+                            {facultyPhotoError && (
+                              <p className="text-xs text-red-400 font-medium">{facultyPhotoError}</p>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Submit Button */}
+                      <button
+                        type="submit"
+                        disabled={savingFaculty || isCompressingPhoto || (facultyPhotoSizeKB > 100) || !newFacultyPhoto}
+                        className="w-full sm:w-auto px-8 py-3 rounded-xl bg-gradient-to-r from-primary-600 to-primary-700 hover:from-primary-500 hover:to-primary-600 text-white font-bold text-sm transition-all shadow-lg hover:shadow-primary-600/30 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        {savingFaculty ? (
+                          <>
+                            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
+                            <span>Publishing to Homepage...</span>
+                          </>
+                        ) : (
+                          <>
+                            <Sparkles className="w-4 h-4" />
+                            <span>Add &amp; Publish to Homepage</span>
+                          </>
+                        )}
+                      </button>
+                    </form>
+                  </div>
+
+                  {/* Bottom: Manage Existing Faculty */}
+                  <div className="dash-card overflow-hidden">
+                    <div className="p-6 border-b border-white/10 flex justify-between items-center">
+                      <div>
+                        <h2 className="text-xl font-semibold text-white">
+                          Current Homepage Faculty ({faculty.length})
+                        </h2>
+                        <p className="text-xs text-slate-400 mt-0.5">
+                          These teachers appear live on the website between About Us and New Courses.
+                        </p>
+                      </div>
+                    </div>
+
+                    {faculty.length === 0 ? (
+                      <div className="flex flex-col items-center justify-center py-16 animate-fade-in">
+                        <div className="w-20 h-20 bg-white/5 rounded-full flex items-center justify-center mb-4 empty-state-icon">
+                          <Award className="w-10 h-10 text-primary-400" />
+                        </div>
+                        <h3 className="text-xl font-bold text-white mb-2">No teachers added yet</h3>
+                        <p className="text-slate-400 text-sm max-w-md text-center">
+                          Use the form above to add your first teacher card. (While empty, the homepage displays default sample faculty cards).
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 p-6">
+                        {faculty.map((f) => (
+                          <div
+                            key={f.id}
+                            className="glass-card rounded-2xl overflow-hidden border border-white/10 p-5 flex flex-col justify-between hover:border-primary-500/40 transition-all group"
+                          >
+                            <div>
+                              <div className="flex items-start gap-4 mb-4">
+                                <img
+                                  src={f.photo_url}
+                                  alt={f.name}
+                                  className="w-16 h-16 rounded-xl object-cover border border-white/10 shrink-0"
+                                  onError={(e) => {
+                                    e.target.src = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500&auto=format&fit=crop&q=80'
+                                  }}
+                                />
+                                <div className="flex-1 min-w-0">
+                                  <h4 className="text-base font-bold text-white truncate">{f.name}</h4>
+                                  <span className="inline-block text-xs font-semibold px-2 py-0.5 rounded-full bg-primary-600/30 text-primary-300 border border-primary-500/30 mt-1 truncate max-w-full">
+                                    {f.subject}
+                                  </span>
+                                  {f.qualification && (
+                                    <div className="text-xs text-slate-400 mt-1">{f.qualification}</div>
+                                  )}
+                                  {f.experience && (
+                                    <div className="text-xs text-emerald-400 font-medium">{f.experience}</div>
+                                  )}
+                                </div>
+                              </div>
+                              {f.bio && (
+                                <p className="text-xs text-slate-300 line-clamp-3 bg-white/5 p-2.5 rounded-lg border border-white/5">
+                                  {f.bio}
+                                </p>
+                              )}
+                            </div>
+
+                            <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between">
+                              <span className="text-[11px] text-emerald-400 flex items-center gap-1">
+                                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                                Live on Home
+                              </span>
+                              <button
+                                onClick={() => handleDeleteFaculty(f.id)}
+                                className="text-red-400 hover:text-red-300 hover:bg-red-500/10 p-2 rounded-lg transition-colors flex items-center gap-1 text-xs font-medium cursor-pointer"
+                                title="Remove teacher card"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                                <span>Delete</span>
+                              </button>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {activeTab === 'teacher_apps' && (
                 <div className="dash-card overflow-hidden animate-fade-in">
                   <div className="p-6 border-b border-white/10">

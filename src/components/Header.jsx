@@ -133,6 +133,7 @@ export default function Header() {
             <nav className="hidden md:flex items-center space-x-8">
               <a href="/#" className="text-slate-300 hover:text-primary-500 font-medium transition-colors animate-fade-in delay-100">Home</a>
               <a href="/#about" className="text-slate-300 hover:text-primary-500 font-medium transition-colors animate-fade-in delay-200">About</a>
+              <a href="/#faculty" className="text-slate-300 hover:text-primary-500 font-medium transition-colors animate-fade-in delay-250">Faculty</a>
               <a href="/#subjects" className="text-slate-300 hover:text-primary-500 font-medium transition-colors animate-fade-in delay-300">Subjects</a>
               <a href="/#demo" className="text-slate-300 hover:text-primary-500 font-medium transition-colors animate-fade-in delay-400">Book Demo</a>
               <a href="/#teachers" className="text-slate-300 hover:text-primary-500 font-medium transition-colors animate-fade-in delay-500">Join Us</a>
@@ -180,6 +181,7 @@ export default function Header() {
               <>
                 <a href="/#" className="block py-2 text-slate-300" onClick={() => setIsMenuOpen(false)}>Home</a>
                 <a href="/#about" className="block py-2 text-slate-300" onClick={() => setIsMenuOpen(false)}>About</a>
+                <a href="/#faculty" className="block py-2 text-slate-300" onClick={() => setIsMenuOpen(false)}>Faculty</a>
                 <a href="/#subjects" className="block py-2 text-slate-300" onClick={() => setIsMenuOpen(false)}>Subjects</a>
                 <a href="/#demo" className="block py-2 text-slate-300" onClick={() => setIsMenuOpen(false)}>Book Demo</a>
                 <a href="/#teachers" className="block py-2 text-slate-300" onClick={() => setIsMenuOpen(false)}>Join Us</a>

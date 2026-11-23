@@ -18,7 +18,9 @@ import {
   MousePointer2,
   Keyboard,
   Tags,
-  Check
+  Check,
+  Sparkles,
+  ChevronRight
 } from 'lucide-react'
 import * as LucideIcons from 'lucide-react'
 import { supabase } from '@/lib/supabase'
@@ -30,6 +32,7 @@ const googleReviewQR = '/google-review-qr.jpeg'
 export default function HomePage() {
   const [testimonials, setTestimonials] = useState([])
   const [subjects, setSubjects] = useState([])
+  const [teachers, setTeachers] = useState([])
 
   useEffect(() => {
     async function fetchTestimonials() {
@@ -56,8 +59,26 @@ export default function HomePage() {
       }
     }
 
+    async function fetchTeachers() {
+      try {
+        const { data, error } = await supabase
+          .from('featured_teachers')
+          .select('*')
+          .eq('is_active', true)
+          .order('display_order', { ascending: true })
+          .order('created_at', { ascending: false })
+
+        if (data && data.length > 0) {
+          setTeachers(data)
+        }
+      } catch (err) {
+        console.warn('featured_teachers fetch notice:', err)
+      }
+    }
+
     fetchTestimonials()
     fetchSubjects()
+    fetchTeachers()
   }, [])
 
   const defaultTestimonials = [
@@ -120,6 +141,47 @@ export default function HomePage() {
 
   const displayTestimonials = testimonials.length > 0 ? testimonials : defaultTestimonials
   const displaySubjects = subjects.length > 0 ? subjects : defaultSubjects
+
+  const defaultTeachers = [
+    {
+      id: 'def-1',
+      name: 'Er. Rohit Verma',
+      subject: 'Mathematics & Science Specialist',
+      qualification: 'B.Tech, IIT Roorkee',
+      experience: '7+ Years Experience',
+      bio: 'Specialist in making complex mathematical concepts and science formulas intuitive, engaging, and easy to master.',
+      photo_url: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500&auto=format&fit=crop&q=80',
+    },
+    {
+      id: 'def-2',
+      name: 'Dr. Ananya Mishra',
+      subject: 'Biology & Environmental Science',
+      qualification: 'Ph.D. in Life Sciences',
+      experience: '6+ Years Experience',
+      bio: 'Passionate about simplifying fundamental scientific concepts with interactive diagram analysis and real-life examples.',
+      photo_url: 'https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=500&auto=format&fit=crop&q=80',
+    },
+    {
+      id: 'def-3',
+      name: 'Prof. Rajesh Sharma',
+      subject: 'English & Social Studies',
+      qualification: 'M.A. English, B.Ed',
+      experience: '10+ Years Experience',
+      bio: 'Dedicated educator focusing on strong vocabulary, grammar mastery, and structured answer writing for high exam scores.',
+      photo_url: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=500&auto=format&fit=crop&q=80',
+    },
+    {
+      id: 'def-4',
+      name: 'Sneha Kulkarni',
+      subject: 'Junior Foundation (Class 1-5)',
+      qualification: 'M.Sc., NTT Certified',
+      experience: '5+ Years Experience',
+      bio: 'Expert in engaging young minds through activity-based learning, phonics, and building solid foundational arithmetic skills.',
+      photo_url: 'https://images.unsplash.com/photo-1580894732444-8ecded7900cd?w=500&auto=format&fit=crop&q=80',
+    }
+  ]
+
+  const displayTeachers = teachers.length > 0 ? teachers : defaultTeachers
 
   const delays = ['delay-0', 'delay-100', 'delay-200', 'delay-300', 'delay-400', 'delay-500', 'delay-600', 'delay-700', 'delay-800', 'delay-1000']
 
@@ -229,6 +291,111 @@ export default function HomePage() {
                 <p className="text-slate-300 text-sm">Years Experience</p>
               </div>
             </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Featured Teachers / Faculty Showcase Section */}
+      <section id="faculty" className="py-16 md:py-24 relative overflow-hidden">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+          <div className="text-center mb-14">
+            <div className="inline-flex items-center gap-2 bg-primary-500/10 text-primary-400 border border-primary-500/20 px-4 py-1.5 rounded-full font-bold text-sm mb-4 shadow-sm animate-fade-in-up">
+              <Sparkles className="w-4 h-4 text-primary-400" />
+              EXPERT MENTORS & HOME TUTORS
+            </div>
+            <h2 className="text-3xl md:text-5xl font-extrabold text-white mb-4 tracking-tight animate-fade-in-up">
+              Meet Our Star <span className="text-primary-400">Faculty</span>
+            </h2>
+            <div className="flex items-center justify-center gap-4 text-slate-300 max-w-2xl mx-auto font-medium text-lg">
+              <span className="hidden sm:block h-px bg-slate-700 flex-1"></span>
+              <p>Qualified & Experienced Educators for Classes 1 to 8</p>
+              <span className="hidden sm:block h-px bg-slate-700 flex-1"></span>
+            </div>
+            <p className="text-slate-400 mt-2 max-w-xl mx-auto">
+              Our verified home tutors provide 1-on-1 personalized attention, clear fundamental concepts, and build lasting academic confidence.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {displayTeachers.map((teacher, index) => (
+              <div 
+                key={teacher.id || index}
+                className="glass-card rounded-2xl overflow-hidden border border-white/10 hover:border-primary-500/40 hover:-translate-y-2 transition-all duration-300 flex flex-col group animate-slide-up"
+                style={{ animationDelay: `${index * 120}ms` }}
+              >
+                {/* Photo Container */}
+                <div className="relative aspect-square w-full overflow-hidden bg-slate-800/80">
+                  <img 
+                    src={teacher.photo_url} 
+                    alt={teacher.name}
+                    className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
+                    loading="lazy"
+                    onError={(e) => {
+                      e.target.src = 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=500&auto=format&fit=crop&q=80'
+                    }}
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/20 to-transparent"></div>
+                  
+                  {/* Subject Badge */}
+                  <div className="absolute bottom-3 left-3 right-3">
+                    <span className="bg-primary-600/90 backdrop-blur-md text-white text-xs font-bold px-3 py-1 rounded-full shadow-lg border border-primary-400/30 inline-block max-w-full truncate">
+                      {teacher.subject}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Card Info */}
+                <div className="p-5 flex-grow flex flex-col justify-between">
+                  <div>
+                    <h3 className="text-xl font-bold text-white group-hover:text-primary-300 transition-colors">
+                      {teacher.name}
+                    </h3>
+
+                    {/* Qualification & Experience */}
+                    <div className="flex flex-wrap gap-2 mt-2">
+                      {teacher.qualification && (
+                        <span className="inline-flex items-center text-[11px] bg-white/5 border border-white/10 text-slate-300 px-2 py-0.5 rounded-md font-medium">
+                          {teacher.qualification}
+                        </span>
+                      )}
+                      {teacher.experience && (
+                        <span className="inline-flex items-center gap-1 text-[11px] bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 px-2 py-0.5 rounded-md font-medium">
+                          <Clock className="w-3 h-3" />
+                          {teacher.experience}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Bio */}
+                    {teacher.bio && (
+                      <p className="text-slate-300 text-sm mt-3 leading-relaxed line-clamp-3">
+                        {teacher.bio}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Action Link to Demo Form */}
+                  <div className="mt-5 pt-3 border-t border-white/10">
+                    <a
+                      href="#demo"
+                      className="w-full inline-flex items-center justify-center gap-1.5 bg-white/5 hover:bg-primary-600/30 text-primary-300 hover:text-white border border-primary-500/30 text-xs font-semibold py-2 px-3 rounded-xl transition-all"
+                    >
+                      <span>Book Free Demo</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </a>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="mt-12 text-center">
+            <p className="text-slate-400 text-sm">
+              Are you a dedicated teacher?{' '}
+              <a href="#teachers" className="text-primary-400 hover:underline font-semibold ml-1">
+                Apply as a Home Tutor &rarr;
+              </a>
+            </p>
           </div>
         </div>
       </section>
