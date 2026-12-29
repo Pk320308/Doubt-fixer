@@ -30,9 +30,11 @@ export default function Footer() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-12 lg:gap-8">
           <motion.div variants={itemVariants}>
             <div className="flex items-center mb-6">
-              <div className="w-12 h-12 bg-gradient-to-br from-primary-500 to-primary-700 rounded-xl flex items-center justify-center shadow-lg shadow-primary-500/30">
-                <span className="text-white font-bold text-xl">DF</span>
-              </div>
+              <img
+                src="/logo.png"
+                alt="Doubt Fixer Logo"
+                className="w-12 h-12 rounded-xl object-contain bg-white p-0.5 shadow-lg shadow-primary-500/20"
+              />
               <span className="ml-3 text-2xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-white to-slate-400">Doubt Fixer</span>
             </div>
             <p className="text-slate-400 leading-relaxed">
